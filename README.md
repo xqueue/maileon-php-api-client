@@ -476,6 +476,25 @@ do {
 } while ((int)$response->getResponseHeader('x-pages') >= $pageIndex);
 ```
 
+* Look up records by their unique identifier (at most 20 values per request):
+```php
+<?php
+
+use de\xqueue\maileon\api\client\dataextensions\DataExtensionsService;
+
+require __DIR__ . '/vendor/autoload.php';
+
+$service     = new DataExtensionsService(['API_KEY' => 'Your API key']);
+$extensionId = 123;
+
+$response = $service->lookupDataExtensionRecords($extensionId, ['alice@example.com', 'bob@example.com']);
+
+// Values without a matching record are not part of the result
+foreach ($response->getResult() as $record) {
+    echo $record->get('email') . PHP_EOL;
+}
+```
+
 * Delete all records from a data extension:
 ```php
 <?php
