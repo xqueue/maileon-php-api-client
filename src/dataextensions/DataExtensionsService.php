@@ -8,6 +8,7 @@ use de\xqueue\maileon\api\client\AbstractMaileonService;
 use de\xqueue\maileon\api\client\MaileonAPIException;
 use de\xqueue\maileon\api\client\MaileonAPIResult;
 use Exception;
+use InvalidArgumentException;
 
 /**
  * Facade for the Maileon Data Extensions REST API.
@@ -25,12 +26,18 @@ use Exception;
  *     DELETE /dataextensions/{id}               — delete extension
  *     POST   /dataextensions/{id}?importOption= — import records (INSERT/UPDATE/UPSERT/…)
  *     GET    /dataextensions/{id}/records       — paginated row data
+ *     GET    /dataextensions/{id}/records/lookup — records by unique identifier
  *     DELETE /dataextensions/{id}/records       — delete all records
  *
  * @author Marcus Beckerle | XQueue GmbH | <a href="mailto:marcus.beckerle@xqueue.com">marcus.beckerle@xqueue.com</a>
  */
 class DataExtensionsService extends AbstractMaileonService
 {
+    /**
+     * Maximum number of unique identifier values the lookup endpoint accepts per request.
+     */
+    public const MAX_LOOKUP_UIDS = 20;
+
     // ──────────────────────────────────────────────────────────────────────────
     // Collection: list all extensions
     // ──────────────────────────────────────────────────────────────────────────
@@ -338,6 +345,60 @@ class DataExtensionsService extends AbstractMaileonService
 
         return $this->get(
             "dataextensions/$extensionId/records",
+            $query,
+            'application/json',
+            ['array', DataExtensionRecord::class]
+        );
+    }
+
+    /**
+     * Look up records by their unique identifier.
+     *
+     * Sends GET /dataextensions/{id}/records/lookup?uid=…&uid=…&fields=….
+     *
+     * Values without a matching record are omitted from the result, so an empty
+     * array means that none of the values exists. The order of the records is not
+     * defined. The unique identifier field is always returned, also if it is not
+     * listed in $fields, so records can be mapped back to the requested values.
+     *
+     * The API answers 400 if the data extension has no unique identifier or a
+     * composite one, or if $fields contains an unknown field, and 404 if the data
+     * extension does not exist.
+     *
+     * Access the result with MaileonAPIResult::getResult() which returns DataExtensionRecord[].
+     *
+     * @param int                    $extensionId Numeric Maileon data extension ID.
+     * @param array<int, string|int> $uids        Unique identifier values, 1 to MAX_LOOKUP_UIDS.
+     * @param string[]               $fields      If non-empty, only these fields are returned.
+     *                                            Omit to return all fields.
+     *
+     * @return MaileonAPIResult|null Result whose getResult() is DataExtensionRecord[].
+     *
+     * @throws InvalidArgumentException If $uids is empty or has more than MAX_LOOKUP_UIDS values.
+     * @throws MaileonAPIException|Exception On connection or server error.
+     */
+    public function lookupDataExtensionRecords(int $extensionId, array $uids, array $fields = []): ?MaileonAPIResult
+    {
+        if (empty($uids)) {
+            throw new InvalidArgumentException('At least one unique identifier value is required.');
+        }
+
+        if (count($uids) > self::MAX_LOOKUP_UIDS) {
+            throw new InvalidArgumentException(
+                'At most ' . self::MAX_LOOKUP_UIDS . ' unique identifier values are allowed per request.'
+            );
+        }
+
+        // AbstractMaileonService does not encode query parameter values
+        $encode = static fn($value): string => rawurlencode((string) $value);
+        $query  = ['uid' => array_map($encode, $uids)];
+
+        if (!empty($fields)) {
+            $query['fields'] = array_map($encode, $fields);
+        }
+
+        return $this->get(
+            "dataextensions/$extensionId/records/lookup",
             $query,
             'application/json',
             ['array', DataExtensionRecord::class]

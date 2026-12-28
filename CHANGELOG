@@ -1,3 +1,7 @@
+Date 2026-12-28
+Version 1.26.0
+- Added lookupDataExtensionRecords() to DataExtensionsService: look up data extension records by unique identifier
+
 Date 2026-08-28
 Version 1.25.6
 - Fixed createContactFilter() for the v2 (JSON) contact filter endpoint
